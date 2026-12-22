@@ -373,7 +373,7 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
   }
 
   // Drop every rule in a tier that matches the account, keeping the other accounts
-  // those rules covered as exact-ID rules.
+  // those rules covered as per-account rules.
   function detach(user, tier, account) {
     const keep = new Set();
     user[tier] = user[tier].filter((r) => {

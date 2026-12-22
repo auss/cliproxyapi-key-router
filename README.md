@@ -93,12 +93,12 @@ A newly logged-in account has "No access" for every user until you assign it a r
                users:
                    - name: jane
                      api-keys: ["sk-…"]
-                     primary: ["claude:jane@example.com", "antigravity:jane@example.com"]
+                     primary: ["claude:jane@example.com", "antigravity::antigravity-<hash>.json"]
                      access: ["claude:john@example.com"]
                    - name: john
                      api-keys: ["sk-…"]
                      primary: ["claude:john@example.com"]
-                     access: ["antigravity:jane@example.com"]
+                     access: ["antigravity::antigravity-<hash>.json"]
    ```
 
    The keys must also be listed in `access.api-keys`. A key cannot belong to two users; such a configuration is rejected.
@@ -116,6 +116,7 @@ A newly logged-in account has "No access" for every user until you assign it a r
 - `main.go`: the C ABI plugin (scheduler and management resource), routing and rules.
 - `ui.html`: the configuration page, no dependencies.
 - `router_test.go`: tests for routing, rules and page serving (`./build.sh test`).
+- `ui.test.cjs`: browser tests for the configuration page (`npm test`).
 
 To run the browser tests with Node.js:
 
