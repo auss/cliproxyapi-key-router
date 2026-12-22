@@ -97,12 +97,22 @@ test("does not grant access when a broken email rule identifies several files", 
   assert.deepEqual((await save()).primary, []);
 });
 
-test("keeps an exact rule for an account that is logged out", async (t) => {
+test("drops absent or empty exact rules on save while preserving matching exact rules", async (t) => {
   const absentRule = "antigravity::antigravity-" + "c".repeat(64) + ".json";
-  const { page, save } = await openRouter(t, [absentRule]);
+  const matchingExact = "claude::" + claudeID;
+  const { page, role, reopen, save } = await openRouter(t, [absentRule, matchingExact], ["antigravity::"]);
+  assert.ok(await role("jane@example.com", "Primary").locator("input").isChecked());
+  const msg = await page.locator("#message").textContent();
+  assert.match(msg, /Dropped 2 rule\(s\)/);
+  assert.doesNotMatch(msg, /Converted/);
+
+  const saved = await save();
+  assert.deepEqual(saved.primary, [matchingExact]);
+  assert.deepEqual(saved.access, []);
+
+  await reopen();
+  assert.ok(await role("jane@example.com", "Primary").locator("input").isChecked());
   assert.ok(await page.locator("#save").isDisabled());
-  await page.locator("#debug").check();
-  assert.deepEqual((await save()).primary, [absentRule]);
 });
 
 test("can revoke one file when two accounts share a provider and e-mail", async (t) => {

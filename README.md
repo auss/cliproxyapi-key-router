@@ -35,8 +35,10 @@ its prefix changes.
 For other auth files, the page saves `provider::ID`, matching the entire
 case-sensitive auth ID for that provider. Antigravity's canonical file name in
 CLIProxyAPI v8.1.35 is derived from the verified Google account subject and stays
-the same when that Google account signs in again. The page keeps exact-ID rules
-even while their accounts are logged out.
+the same when that Google account signs in again. Existing exact-ID rules for
+logged-in accounts are kept as exact-ID rules rather than widened to e-mail
+rules; rules that match no logged-in account or Claude API key are dropped on
+save.
 
 A rule without a colon is a substring of the auth file name or the account
 `note` (the older format). The page converts matching rules to per-account rules
@@ -49,7 +51,7 @@ converted rules to apply them.
 Claude API keys from `api-keys.claude` are accounts too, so a user can be routed to a subscription, to an API key, or to a subscription with an API key as fallback. CLIProxyAPI gives each key the auth ID `claude:apikey:<12 hex>` (a SHA-256 of the key, `base-url`, `proxy-url`, `prefix` and `headers`; identical entries get a `-1`, `-2`… suffix). The configuration page computes the same ID and lists every key as `API key sk-ant-…abcd`; its rule is the ID itself when unique, e.g. `claude:apikey:9079a68f22fc`.
 If that rule would also match a suffixed ID, the page saves an exact-ID rule.
 
-Changing the key, `base-url`, `proxy-url`, `prefix` or `headers` changes the ID. The old rule then matches nothing and the key has to be assigned again. The rule `claude:apikey` (written by hand) matches every Claude API key.
+Changing the key, `base-url`, `proxy-url`, `prefix` or `headers` changes the ID. The old rule then matches nothing, the page drops it on the next load, and the key has to be assigned again. The rule `claude:apikey` (written by hand) matches every Claude API key.
 
 ## Configuration page
 

@@ -416,22 +416,19 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
           const trimmed = rule.trim();
           if (!trimmed) { dropped++; return; }
           const sep = trimmed.indexOf(":");
-          if (sep >= 0 && trimmed[sep + 1] === ":") {
-            const exact = trimmed.slice(0, sep).toLowerCase() + trimmed.slice(sep);
-            if (exact !== rule || next.includes(exact)) changed++;
-            if (!next.includes(exact)) next.push(exact);
-            return;
-          }
+          const isExact = sep >= 0 && trimmed[sep + 1] === ":";
           let matched = accounts.filter((a) => ruleMatches(trimmed, a));
-          if (!matched.length) {
+          if (!matched.length && !isExact) {
             const lowered = trimmed.toLowerCase();
             const byEmail = accounts.filter((a) => emailRule(a) === lowered);
             if (byEmail.length > 1) { ambiguous++; return; }
             matched = byEmail;
           }
           if (!matched.length) { dropped++; return; }
-          const converted = matched.map(accountRule);
-          if (converted.length !== 1 || converted[0] !== rule || next.includes(rule)) changed++;
+          const converted = isExact
+            ? [trimmed.slice(0, sep).toLowerCase() + trimmed.slice(sep)]
+            : matched.map(accountRule);
+          if (converted.length !== 1 || converted[0] !== rule || next.includes(converted[0])) changed++;
           converted.forEach((r) => { if (!next.includes(r)) next.push(r); });
         });
         user[tier] = next;
