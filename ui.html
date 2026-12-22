@@ -178,12 +178,18 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
     const email = (a.email || "").trim().toLowerCase();
     return email ? `${providerOf(a)}:${email}` : "";
   };
+  const exactRule = (a) => `${providerOf(a)}::${a.id}`;
+  const isExactRule = (r) => {
+    const trimmed = r.trim();
+    const sep = trimmed.indexOf(":");
+    return sep >= 0 && trimmed[sep + 1] === ":";
+  };
   function accountRule(account) {
     const rule = account.id.startsWith("claude:apikey:") ? account.id : emailRule(account);
     if (rule && ruleMatches(rule, account) && !accounts.some((a) => a !== account && ruleMatches(rule, a))) {
       return rule;
     }
-    return `${providerOf(account)}::${account.id}`;
+    return exactRule(account);
   }
   const TIERS = ["primary", "access"];
   // Primary wins over access, mirroring the plugin.
@@ -379,8 +385,13 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
   }
 
   function setRole(user, account, role) {
+    const preserveExact = role !== "none" && TIERS.some((tier) =>
+      tier !== role && user[tier].some((r) => isExactRule(r) && ruleMatches(r, account))
+    );
     TIERS.forEach((tier) => { if (tier !== role) detach(user, tier, account); });
-    if (role !== "none" && !user[role].some((r) => ruleMatches(r, account))) user[role].push(accountRule(account));
+    if (role !== "none" && !user[role].some((r) => ruleMatches(r, account))) {
+      user[role].push(preserveExact ? exactRule(account) : accountRule(account));
+    }
   }
 
   function renderOverview() {
@@ -415,8 +426,7 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
         user[tier].forEach((rule) => {
           const trimmed = rule.trim();
           if (!trimmed) { dropped++; return; }
-          const sep = trimmed.indexOf(":");
-          const isExact = sep >= 0 && trimmed[sep + 1] === ":";
+          const isExact = isExactRule(trimmed);
           let matched = accounts.filter((a) => ruleMatches(trimmed, a));
           if (!matched.length && !isExact) {
             const lowered = trimmed.toLowerCase();
@@ -425,9 +435,7 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
             matched = byEmail;
           }
           if (!matched.length) { dropped++; return; }
-          const converted = isExact
-            ? [trimmed.slice(0, sep).toLowerCase() + trimmed.slice(sep)]
-            : matched.map(accountRule);
+          const converted = isExact ? matched.map(exactRule) : matched.map(accountRule);
           if (converted.length !== 1 || converted[0] !== rule || next.includes(converted[0])) changed++;
           converted.forEach((r) => { if (!next.includes(r)) next.push(r); });
         });

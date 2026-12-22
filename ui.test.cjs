@@ -150,3 +150,29 @@ test("does not turn blank rules into access grants for accounts with blank e-mai
   assert.ok(await role(wsEmailID, "No access").locator("input").isChecked());
   assert.ok(await page.locator("#save").isDisabled());
 });
+
+test("preserves an exact rule when moving an email-named account between tiers", async (t) => {
+  const exactClaude = "claude::" + claudeID;
+  const { page, role, reopen, save } = await openRouter(t, [exactClaude]);
+
+  await role("jane@example.com", "Access").click();
+  let saved = await save();
+  assert.deepEqual(saved.primary, []);
+  assert.deepEqual(saved.access, [exactClaude]);
+
+  await role("jane@example.com", "Primary").click();
+  saved = await save();
+  assert.deepEqual(saved.primary, [exactClaude]);
+  assert.deepEqual(saved.access, []);
+
+  await reopen();
+  assert.ok(await role("jane@example.com", "Primary").locator("input").isChecked());
+  assert.ok(await page.locator("#save").isDisabled());
+
+  await role("jane@example.com", "No access").click();
+  await role("jane@example.com", "Primary").click();
+  await role("jane@example.com", "Access").click();
+  saved = await save();
+  assert.deepEqual(saved.primary, []);
+  assert.deepEqual(saved.access, ["claude:jane@example.com"]);
+});
