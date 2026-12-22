@@ -150,28 +150,34 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
 
   const mask = (k) => k.length > 14 ? k.slice(0, 8) + "…" + k.slice(-4) : k;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const accountLabel = (a) => a.email || a.label || a.account || a.id;
+  const accountLabel = (a) => (a.email || "").trim() || a.label || a.account || a.id;
 
   const providerOf = (a) => (a.provider || a.type || "").toLowerCase();
   // Mirrors matchesAny in main.go. "provider::ID" compares the full, case-sensitive ID.
   function ruleMatches(rule, account) {
     rule = rule.trim();
     if (!rule) return false;
-    const r = rule.toLowerCase();
     const id = account.id.toLowerCase();
-    const sep = r.indexOf(":");
+    const sep = rule.indexOf(":");
     if (sep >= 0) {
-      if (r.slice(0, sep) !== providerOf(account)) return false;
-      if (r[sep + 1] === ":") return rule.slice(sep + 2) === account.id;
-      const token = r.slice(sep + 1);
+      if (rule.slice(0, sep).toLowerCase() !== providerOf(account)) return false;
+      if (rule[sep + 1] === ":") {
+        const exactID = rule.slice(sep + 2);
+        return exactID !== "" && exactID === account.id;
+      }
+      const token = rule.slice(sep + 1).toLowerCase();
       for (let at = id.indexOf(token); token && at >= 0; at = id.indexOf(token, at + 1)) {
         if (at === 0 || !/[a-z0-9._%+]/.test(id[at - 1])) return true;
       }
       return false;
     }
+    const r = rule.toLowerCase();
     return id.includes(r) || (account.note || "").toLowerCase().includes(r);
   }
-  const emailRule = (a) => a.email && `${providerOf(a)}:${a.email.trim().toLowerCase()}`;
+  const emailRule = (a) => {
+    const email = (a.email || "").trim().toLowerCase();
+    return email ? `${providerOf(a)}:${email}` : "";
+  };
   function accountRule(account) {
     const rule = account.id.startsWith("claude:apikey:") ? account.id : emailRule(account);
     if (rule && ruleMatches(rule, account) && !accounts.some((a) => a !== account && ruleMatches(rule, a))) {
@@ -408,6 +414,7 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
         const next = [];
         user[tier].forEach((rule) => {
           const trimmed = rule.trim();
+          if (!trimmed) { dropped++; return; }
           const sep = trimmed.indexOf(":");
           if (sep >= 0 && trimmed[sep + 1] === ":") {
             const exact = trimmed.slice(0, sep).toLowerCase() + trimmed.slice(sep);
@@ -417,7 +424,8 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
           }
           let matched = accounts.filter((a) => ruleMatches(trimmed, a));
           if (!matched.length) {
-            const byEmail = accounts.filter((a) => emailRule(a) === trimmed.toLowerCase());
+            const lowered = trimmed.toLowerCase();
+            const byEmail = accounts.filter((a) => emailRule(a) === lowered);
             if (byEmail.length > 1) { ambiguous++; return; }
             matched = byEmail;
           }

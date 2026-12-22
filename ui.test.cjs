@@ -117,3 +117,26 @@ test("can revoke one file when two accounts share a provider and e-mail", async 
   assert.ok(await claudeAccounts.nth(0).locator("input[value=primary]").isChecked());
   assert.ok(await claudeAccounts.nth(1).locator("input[value=none]").isChecked());
 });
+
+test("does not turn blank rules into access grants for accounts with blank e-mail", async (t) => {
+  const blankEmailID = "antigravity-" + "d".repeat(64) + ".json";
+  const wsEmailID = "antigravity-" + "e".repeat(64) + ".json";
+  const { page, role, reopen, save } = await openRouter(t, ["   "], ["antigravity:"], [
+    { id: blankEmailID, provider: "antigravity", email: "" },
+    { id: wsEmailID, provider: "antigravity", email: "   " },
+  ]);
+  assert.ok(await role(blankEmailID, "No access").locator("input").isChecked());
+  assert.ok(await role(wsEmailID, "No access").locator("input").isChecked());
+  const msg = await page.locator("#message").textContent();
+  assert.match(msg, /Dropped 2 rule\(s\)/);
+  assert.doesNotMatch(msg, /Converted|ambiguous e-mail/);
+
+  const saved = await save();
+  assert.deepEqual(saved.primary, []);
+  assert.deepEqual(saved.access, []);
+
+  await reopen();
+  assert.ok(await role(blankEmailID, "No access").locator("input").isChecked());
+  assert.ok(await role(wsEmailID, "No access").locator("input").isChecked());
+  assert.ok(await page.locator("#save").isDisabled());
+});

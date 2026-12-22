@@ -115,10 +115,6 @@ A newly logged-in account has "No access" for every user until you assign it a r
 - `ui.html`: the configuration page, no dependencies.
 - `router_test.go`: tests for routing, rules and page serving (`./build.sh test`).
 
-## License
-
-[MIT](LICENSE)
-
 To run the browser tests with Node.js:
 
 ```sh
@@ -126,3 +122,7 @@ npm ci
 npx playwright install chromium
 npm test
 ```
+
+## License
+
+[MIT](LICENSE)
