@@ -153,14 +153,16 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
   const accountLabel = (a) => a.email || a.label || a.account || a.id;
 
   const providerOf = (a) => (a.provider || a.type || "").toLowerCase();
-  // Mirrors matchesAny in main.go: "provider:e-mail" rules match the provider and the
-  // e-mail inside the auth file name (which survives re-login); other rules are substrings.
+  // Mirrors matchesAny in main.go. "provider::ID" compares the full, case-sensitive ID.
   function ruleMatches(rule, account) {
+    rule = rule.trim();
+    if (!rule) return false;
     const r = rule.toLowerCase();
     const id = account.id.toLowerCase();
     const sep = r.indexOf(":");
     if (sep >= 0) {
       if (r.slice(0, sep) !== providerOf(account)) return false;
+      if (r[sep + 1] === ":") return rule.slice(sep + 2) === account.id;
       const token = r.slice(sep + 1);
       for (let at = id.indexOf(token); token && at >= 0; at = id.indexOf(token, at + 1)) {
         if (at === 0 || !/[a-z0-9._%+]/.test(id[at - 1])) return true;
@@ -169,8 +171,14 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
     }
     return id.includes(r) || (account.note || "").toLowerCase().includes(r);
   }
-  // The rule the page writes for an account; accounts without an e-mail fall back to the file name.
-  const accountRule = (a) => a.email ? `${providerOf(a)}:${a.email.toLowerCase()}` : a.id;
+  const emailRule = (a) => a.email && `${providerOf(a)}:${a.email.trim().toLowerCase()}`;
+  function accountRule(account) {
+    const rule = account.id.startsWith("claude:apikey:") ? account.id : emailRule(account);
+    if (rule && ruleMatches(rule, account) && !accounts.some((a) => a !== account && ruleMatches(rule, a))) {
+      return rule;
+    }
+    return `${providerOf(account)}::${account.id}`;
+  }
   const TIERS = ["primary", "access"];
   // Primary wins over access, mirroring the plugin.
   const roleOf = (user, account) => TIERS.find((t) => user[t].some((r) => ruleMatches(r, account))) || "none";
@@ -391,26 +399,41 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
     validate();
   }
 
-  // Rewrites older rules (substrings, file names) to one "provider:e-mail" rule per
-  // matched account, so roles are per provider and survive re-login.
+  // Convert legacy rules to per-account rules. Use the management API e-mail only
+  // to repair an unmatched rule that identifies a single account of that provider.
   function migrateRules() {
-    let changed = 0, dropped = 0;
+    let changed = 0, dropped = 0, ambiguous = 0;
     state.users.forEach((user) => {
       TIERS.forEach((tier) => {
         const next = [];
         user[tier].forEach((rule) => {
-          const matched = accounts.filter((a) => ruleMatches(rule, a));
-          const converted = matched.map(accountRule);
-          if (converted.length === 1 && converted[0] === rule.toLowerCase()) { if (!next.includes(converted[0])) next.push(converted[0]); return; }
+          const trimmed = rule.trim();
+          const sep = trimmed.indexOf(":");
+          if (sep >= 0 && trimmed[sep + 1] === ":") {
+            const exact = trimmed.slice(0, sep).toLowerCase() + trimmed.slice(sep);
+            if (exact !== rule || next.includes(exact)) changed++;
+            if (!next.includes(exact)) next.push(exact);
+            return;
+          }
+          let matched = accounts.filter((a) => ruleMatches(trimmed, a));
+          if (!matched.length) {
+            const byEmail = accounts.filter((a) => emailRule(a) === trimmed.toLowerCase());
+            if (byEmail.length > 1) { ambiguous++; return; }
+            matched = byEmail;
+          }
           if (!matched.length) { dropped++; return; }
-          changed++;
+          const converted = matched.map(accountRule);
+          if (converted.length !== 1 || converted[0] !== rule || next.includes(rule)) changed++;
           converted.forEach((r) => { if (!next.includes(r)) next.push(r); });
         });
         user[tier] = next;
       });
     });
-    if (!changed && !dropped) return "";
-    return `Converted ${changed} older rule(s) to per-account rules` + (dropped ? `, dropped ${dropped} that match no logged-in account or Claude API key` : "") + ". Review and save.";
+    const changes = [];
+    if (changed) changes.push(`Converted ${changed} rule(s) to per-account rules.`);
+    if (dropped) changes.push(`Dropped ${dropped} rule(s) that match no logged-in account or Claude API key.`);
+    if (ambiguous) changes.push(`Dropped ${ambiguous} ambiguous e-mail rule(s). Assign their roles manually.`);
+    return changes.length ? changes.join(" ") + " Review and save." : "";
   }
 
   async function load() {
